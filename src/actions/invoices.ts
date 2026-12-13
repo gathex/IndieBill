@@ -14,6 +14,7 @@ import { renderInvoicePdf } from "@/lib/pdf";
 import { generatePaymentQr } from "@/lib/qr";
 import { getUserSettings } from "@/lib/users";
 import { getInvoiceShareUrl } from "@/lib/share";
+import { parseCalendarDate } from "@/lib/utils";
 import type { InvoicePdfData } from "@/components/invoice-document";
 
 const invoiceSchema = z
@@ -149,8 +150,8 @@ export async function createInvoice(input: InvoiceInput) {
           clientId: client.id,
           number,
           status: data.status,
-          issueDate: new Date(`${data.issueDate}T00:00:00`),
-          dueDate: data.dueDate ? new Date(`${data.dueDate}T00:00:00`) : null,
+          issueDate: parseCalendarDate(data.issueDate),
+          dueDate: data.dueDate ? parseCalendarDate(data.dueDate) : null,
           subtotal: totals.subtotal,
           discountPercent: data.discountPercent,
           taxRate: data.taxRate,
@@ -219,8 +220,8 @@ export async function updateInvoice(id: string, input: InvoiceInput) {
     data: {
       clientId: client.id,
       status: nextStatus,
-      issueDate: new Date(`${data.issueDate}T00:00:00`),
-      dueDate: data.dueDate ? new Date(`${data.dueDate}T00:00:00`) : null,
+      issueDate: parseCalendarDate(data.issueDate),
+      dueDate: data.dueDate ? parseCalendarDate(data.dueDate) : null,
       subtotal: totals.subtotal,
       discountPercent: data.discountPercent,
       taxRate: data.taxRate,
@@ -377,7 +378,7 @@ export async function sendInvoiceEmailAction(formData: FormData) {
     ) {
       throw err;
     }
-    console.error("[Email] Failed to send invoice email:", err);
+    console.error("[send-invoice-email]", err);
     const errorMessage = err instanceof Error ? err.message : "Failed to send invoice email.";
     revalidatePath(`/invoices/${id}`);
     redirect(`/invoices/${id}?notice=email-failed&error=${encodeURIComponent(errorMessage)}`);

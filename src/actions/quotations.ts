@@ -17,6 +17,7 @@ import { sendQuotationEmail } from "@/lib/email";
 import { renderQuotationPdf } from "@/lib/pdf";
 import { getUserSettings } from "@/lib/users";
 import { getQuotationShareUrl } from "@/lib/share";
+import { parseCalendarDate } from "@/lib/utils";
 import type { QuotationPdfData } from "@/components/quotation-document";
 
 const quotationSchema = z.object({
@@ -138,8 +139,8 @@ export async function createQuotation(input: QuotationInput) {
           clientId: client.id,
           number,
           status: data.status,
-          issueDate: new Date(`${data.issueDate}T00:00:00`),
-          validUntil: data.validUntil ? new Date(`${data.validUntil}T00:00:00`) : null,
+          issueDate: parseCalendarDate(data.issueDate),
+          validUntil: data.validUntil ? parseCalendarDate(data.validUntil) : null,
           subtotal: totals.subtotal,
           discountPercent: data.discountPercent,
           taxRate: data.taxRate,
@@ -196,8 +197,8 @@ export async function updateQuotation(id: string, input: QuotationInput) {
     data: {
       clientId: client.id,
       status: existing.status === "CONVERTED" ? "CONVERTED" : data.status,
-      issueDate: new Date(`${data.issueDate}T00:00:00`),
-      validUntil: data.validUntil ? new Date(`${data.validUntil}T00:00:00`) : null,
+      issueDate: parseCalendarDate(data.issueDate),
+      validUntil: data.validUntil ? parseCalendarDate(data.validUntil) : null,
       subtotal: totals.subtotal,
       discountPercent: data.discountPercent,
       taxRate: data.taxRate,
@@ -304,7 +305,7 @@ export async function sendQuotationEmailAction(formData: FormData) {
     ) {
       throw err;
     }
-    console.error("[Email] Failed to send quotation email:", err);
+    console.error("[send-quotation-email]", err);
     const errorMessage = err instanceof Error ? err.message : "Failed to send quotation email.";
     revalidatePath(`/quotations/${id}`);
     redirect(`/quotations/${id}?notice=quotation-email-failed&error=${encodeURIComponent(errorMessage)}`);

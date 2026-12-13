@@ -1,5 +1,6 @@
 "use client";
 
+import { AiDraftPanel, type AiDraft } from "@/components/ai-draft-panel";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
@@ -188,6 +189,30 @@ export function QuotationFormClient({
     }
   }
 
+  function applyDraft(draft: AiDraft) {
+    if (draft.currency && draft.currency !== currency) {
+      return `This quotation uses ${currency}. Enter prices in ${currency} and generate again.`;
+    }
+    setError(null);
+    setClientId(clients.find(client => client.id === draft.matchedClientId)?.id ?? "");
+    if (draft.issueDate) setIssueDate(draft.issueDate);
+    setValidUntil(draft.dueDate ?? "");
+    const rows = draft.items ?? [];
+    setItems(rows.map(item => ({
+      description: item.description,
+      quantity: String(item.quantity),
+      rate: item.rate === null ? "" : String(item.rate),
+      unit: item.unit ?? "",
+      hsnSac: "",
+    })));
+    const tax = rows[0]?.taxRate ?? 0;
+    setTaxRate(String(tax));
+    if (tax > 0 && (businessState || businessGstin)) setGstEnabled(true);
+    setDiscountPercent(String(draft.discountPercent ?? 0));
+    setNotes(draft.notes ?? "");
+    if (!draft.matchedClientId) return "Choose a client and review the draft before saving.";
+  }
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
@@ -238,6 +263,8 @@ export function QuotationFormClient({
   }
 
   return (
+    <div className="space-y-6">
+      {!isEdit && <AiDraftPanel kind="quotation" onDraft={applyDraft} />}
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="grid gap-6 sm:grid-cols-2">
         <div className="space-y-2">
@@ -248,7 +275,7 @@ export function QuotationFormClient({
             onChange={(e) => setClientId(e.target.value)}
             className="flex h-9 w-full rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
           >
-            {clients.length === 0 ? <option value="">No clients yet</option> : null}
+            <option value="">{clients.length ? "Select a client" : "No clients yet"}</option>
             {clients.map((client) => (
               <option key={client.id} value={client.id}>
                 {client.company ? `${client.company} — ${client.name}` : client.name}
@@ -435,6 +462,7 @@ export function QuotationFormClient({
                     min="0"
                     step="any"
                     placeholder="Rate"
+                    required={Boolean(item.description.trim())}
                     value={item.rate}
                     onChange={(e) => updateItem(index, { rate: e.target.value })}
                     className="w-full"
@@ -514,5 +542,6 @@ export function QuotationFormClient({
         </Button>
       </div>
     </form>
+    </div>
   );
 }

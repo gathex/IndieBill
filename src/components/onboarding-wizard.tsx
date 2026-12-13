@@ -138,6 +138,7 @@ export function OnboardingWizard({
 
   const handleFinish = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (step !== 3) return;
     setError(null);
 
     if (!form.businessName.trim()) {
@@ -538,6 +539,7 @@ export function OnboardingWizard({
           <div className="flex items-center gap-2">
             {step < 3 ? (
               <Button
+                key="onboarding-next"
                 type="button"
                 onClick={handleNext}
                 className="cursor-pointer px-5"
@@ -546,6 +548,7 @@ export function OnboardingWizard({
               </Button>
             ) : (
               <Button
+                key="onboarding-finish"
                 type="submit"
                 disabled={isSubmitting || isSkipping}
                 className="cursor-pointer px-5"

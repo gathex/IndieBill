@@ -5,8 +5,44 @@ import { useState, useRef, useEffect } from "react";
 export function HeroVideoShowcase() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const isManuallyPausedRef = useRef(false);
+  const userMutedRef = useRef(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
+
+  const playWithAudioPreference = async (
+    video: HTMLVideoElement,
+    isUserGesture = false,
+  ) => {
+    const hasActivation =
+      typeof navigator !== "undefined" &&
+      Boolean(
+        (navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } })
+          .userActivation?.hasBeenActive,
+      );
+    const shouldAttemptUnmuted =
+      !userMutedRef.current && (isUserGesture || hasActivation);
+
+    if (shouldAttemptUnmuted) {
+      video.muted = false;
+      try {
+        await video.play();
+        setIsMuted(false);
+        setIsPlaying(true);
+        return;
+      } catch {
+        // Fall back to muted playback if browser policy rejects unmuted playback
+      }
+    }
+
+    video.muted = true;
+    setIsMuted(true);
+    try {
+      await video.play();
+      setIsPlaying(true);
+    } catch {
+      setIsPlaying(false);
+    }
+  };
 
   // Auto-pause when scrolled out of view; auto-resume when in view (unless manually paused)
   useEffect(() => {
@@ -18,7 +54,7 @@ export function HeroVideoShowcase() {
         const [entry] = entries;
         if (entry.isIntersecting) {
           if (!isManuallyPausedRef.current) {
-            video.play().then(() => setIsPlaying(true)).catch(() => {});
+            void playWithAudioPreference(video);
           }
         } else {
           video.pause();
@@ -38,11 +74,25 @@ export function HeroVideoShowcase() {
 
     if (video.paused) {
       isManuallyPausedRef.current = false;
-      video.play().then(() => setIsPlaying(true)).catch(() => {});
+      void playWithAudioPreference(video, true);
     } else {
       isManuallyPausedRef.current = true;
       video.pause();
       setIsPlaying(false);
+    }
+  };
+
+  const enableAudio = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const video = videoRef.current;
+    if (!video) return;
+
+    userMutedRef.current = false;
+    video.muted = false;
+    setIsMuted(false);
+    if (video.paused) {
+      isManuallyPausedRef.current = false;
+      video.play().then(() => setIsPlaying(true)).catch(() => {});
     }
   };
 
@@ -51,8 +101,15 @@ export function HeroVideoShowcase() {
     const video = videoRef.current;
     if (!video) return;
 
-    video.muted = !video.muted;
-    setIsMuted(video.muted);
+    const nextMuted = !video.muted;
+    userMutedRef.current = nextMuted;
+    video.muted = nextMuted;
+    setIsMuted(nextMuted);
+
+    if (!nextMuted && video.paused) {
+      isManuallyPausedRef.current = false;
+      video.play().then(() => setIsPlaying(true)).catch(() => {});
+    }
   };
 
   const handleReplay = (e: React.MouseEvent) => {
@@ -62,7 +119,7 @@ export function HeroVideoShowcase() {
 
     video.currentTime = 0;
     isManuallyPausedRef.current = false;
-    video.play().then(() => setIsPlaying(true)).catch(() => {});
+    void playWithAudioPreference(video, true);
   };
 
   return (
@@ -79,13 +136,13 @@ export function HeroVideoShowcase() {
         onClick={togglePlay}
         className="group relative aspect-video w-full rounded-2xl border border-zinc-200/90 dark:border-white/10 bg-[#0b0d12] shadow-2xl shadow-zinc-950/20 dark:shadow-black/80 overflow-hidden cursor-pointer select-none"
         role="region"
-        aria-label="IndieBill 30-Second Product Walkthrough"
+        aria-label="IndieBill Product Walkthrough"
       >
         <video
           ref={videoRef}
-          src="/videos/indiebill-promo.mp4"
+          src="/videos/indiebill-promo.mp4?v=20261211"
           autoPlay
-          muted
+          muted={isMuted}
           loop
           playsInline
           preload="metadata"
@@ -99,6 +156,23 @@ export function HeroVideoShowcase() {
             Product Walkthrough
           </span>
         </div>
+
+        {/* Bottom-left prompt to unmute when playing silently */}
+        {isMuted && (
+          <button
+            type="button"
+            onClick={enableAudio}
+            aria-label="Enable video sound"
+            className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 inline-flex items-center gap-1.5 rounded-full bg-black/70 hover:bg-black/85 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-md border border-white/15 shadow-xl transition-all active:scale-95 cursor-pointer"
+          >
+            <svg className="h-3.5 w-3.5 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+            <span>Click for audio</span>
+          </button>
+        )}
 
         {/* Centered Play overlay when paused */}
         {!isPlaying && (

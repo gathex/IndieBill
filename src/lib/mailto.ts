@@ -56,7 +56,7 @@ export function buildMailtoUrl(params: BuildMailtoUrlParams): string {
   ].filter((line) => line !== null);
 
   const body = lines.join("\r\n");
-  const recipient = to?.trim() ? encodeURIComponent(to.trim()) : "";
+  const recipient = to?.trim().replace(/[\r\n]/g, "") ?? "";
 
   return `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }

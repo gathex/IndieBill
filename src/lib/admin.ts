@@ -1,38 +1,27 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
+import {
+  DEFAULT_ADMIN_EMAILS,
+  getAdminEmails,
+  isAdminEmail,
+  isAdminUser,
+  syncUserAdminAccess,
+} from "@/lib/admin-access";
 
-function stripQuotesAndTrim(value: string): string {
-  return value.trim().replace(/^["']+|["']+$/g, "").trim();
-}
-
-/**
- * Parses `process.env.ADMIN_EMAILS` (comma-separated) into normalized lowercase emails,
- * trimming surrounding spaces and quotes from both the full value and each entry.
- */
-export function getAdminEmails(): string[] {
-  const raw = stripQuotesAndTrim(process.env.ADMIN_EMAILS ?? "");
-  if (!raw) return [];
-  return raw
-    .split(",")
-    .map((entry) => stripQuotesAndTrim(entry).toLowerCase())
-    .filter(Boolean);
-}
-
-/**
- * Returns true if the given email is configured in `process.env.ADMIN_EMAILS`.
- */
-export function isAdminEmail(email?: string | null): boolean {
-  if (!email) return false;
-  const normalized = stripQuotesAndTrim(email).toLowerCase();
-  const admins = getAdminEmails();
-  return admins.includes(normalized);
-}
+export {
+  DEFAULT_ADMIN_EMAILS,
+  getAdminEmails,
+  isAdminEmail,
+  isAdminUser,
+  syncUserAdminAccess,
+};
 
 /**
  * Server Component guard for `/admin` pages.
  * Redirects unauthenticated users to `/login` and non-admins (or suspended users) to `/dashboard`.
- * Falls back to the database user's email when the session only contains `userId`.
+ * Syncs Prisma `role` / `isAdmin` flags automatically when a user matches `ADMIN_EMAILS`,
+ * while preserving existing DB admins (`role === "ADMIN"` or `isAdmin === true`).
  */
 export async function requireAdmin() {
   const session = await auth();
@@ -49,13 +38,25 @@ export async function requireAdmin() {
       name: true,
       email: true,
       image: true,
+      role: true,
+      isAdmin: true,
       isSuspended: true,
     },
   });
 
-  const resolvedEmail = dbUser?.email ?? session?.user?.email ?? null;
+  if (!dbUser || dbUser.isSuspended) {
+    redirect("/dashboard");
+  }
 
-  if (!dbUser || dbUser.isSuspended || !isAdminEmail(resolvedEmail)) {
+  const resolvedEmail = dbUser.email ?? session?.user?.email ?? null;
+  const synced = await syncUserAdminAccess({
+    id: dbUser.id,
+    email: resolvedEmail,
+    role: dbUser.role,
+    isAdmin: dbUser.isAdmin,
+  });
+
+  if (!isAdminUser({ email: resolvedEmail, role: synced.role, isAdmin: synced.isAdmin })) {
     redirect("/dashboard");
   }
 
@@ -64,6 +65,8 @@ export async function requireAdmin() {
     name: dbUser.name,
     email: dbUser.email,
     image: dbUser.image,
+    role: synced.role,
+    isAdmin: synced.isAdmin,
   };
 }
 
@@ -89,12 +92,26 @@ export async function requireAdminAction(): Promise<AdminActionGuardResult> {
 
   const dbUser = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, isSuspended: true },
+    select: { id: true, email: true, role: true, isAdmin: true, isSuspended: true },
   });
 
-  const resolvedEmail = dbUser?.email ?? session?.user?.email ?? null;
+  if (!dbUser || dbUser.isSuspended) {
+    return {
+      ok: false,
+      status: 403,
+      error: "403 Forbidden: Admin access is required.",
+    };
+  }
 
-  if (!dbUser || dbUser.isSuspended || !isAdminEmail(resolvedEmail)) {
+  const resolvedEmail = dbUser.email ?? session?.user?.email ?? null;
+  const synced = await syncUserAdminAccess({
+    id: dbUser.id,
+    email: resolvedEmail,
+    role: dbUser.role,
+    isAdmin: dbUser.isAdmin,
+  });
+
+  if (!isAdminUser({ email: resolvedEmail, role: synced.role, isAdmin: synced.isAdmin })) {
     return {
       ok: false,
       status: 403,

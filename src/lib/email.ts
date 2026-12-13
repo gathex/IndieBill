@@ -8,20 +8,113 @@ export function isEmailConfigured(): boolean {
   return Boolean(process.env.MAILTRAP_API_TOKEN?.trim());
 }
 
-/**
- * Returns a configured MailtrapClient instance.
- * If MAILTRAP_INBOX_ID is set, sends to Sandbox testing inbox.
- * Otherwise, sends to Live production endpoint.
- */
-function getMailtrapClient(): MailtrapClient {
-  const token = process.env.MAILTRAP_API_TOKEN?.trim() || "";
-  const rawInboxId = process.env.MAILTRAP_INBOX_ID?.trim();
-  const sandboxId = rawInboxId && !isNaN(Number(rawInboxId)) ? Number(rawInboxId) : undefined;
+interface MailtrapSendConfig {
+  client: MailtrapClient;
+  from: { name: string; email: string };
+  sandboxId?: number;
+}
 
-  return new MailtrapClient({
+/**
+ * Validates Mailtrap env vars and constructs a configured client + sender.
+ * Returns null only when MAILTRAP_API_TOKEN is unset (dev skip mode).
+ * Throws an explicit configuration error if MAILTRAP_API_TOKEN is set without
+ * valid required fields (e.g., EMAIL_FROM for Live sending or valid numeric MAILTRAP_INBOX_ID).
+ */
+function getMailtrapSendConfig(
+  businessName?: string | null,
+): MailtrapSendConfig | null {
+  const token = process.env.MAILTRAP_API_TOKEN?.trim();
+  if (!token) {
+    return null;
+  }
+
+  const rawInboxId = process.env.MAILTRAP_INBOX_ID?.trim();
+  let sandboxId: number | undefined;
+  if (rawInboxId) {
+    const parsedInboxId = Number(rawInboxId);
+    if (!Number.isInteger(parsedInboxId) || parsedInboxId <= 0) {
+      throw new Error(
+        "Email configuration error: MAILTRAP_INBOX_ID must be a valid positive inbox ID.",
+      );
+    }
+    sandboxId = parsedInboxId;
+  }
+
+  const rawEmailFrom = process.env.EMAIL_FROM?.trim();
+  if (!sandboxId && !rawEmailFrom) {
+    throw new Error(
+      "Email configuration error: EMAIL_FROM is not set in .env (required for Mailtrap Live sending, or set MAILTRAP_INBOX_ID for Sandbox testing).",
+    );
+  }
+
+  const client = new MailtrapClient({
     token,
     ...(sandboxId ? { sandboxId, testInboxId: sandboxId, sandbox: true } : {}),
   });
+
+  return {
+    client,
+    from: parseSenderAddress(businessName),
+    sandboxId,
+  };
+}
+
+/**
+ * Logs full Mailtrap provider error details (including HTTP status & response body
+ * from Axios error.cause without leaking tokens) and throws an actionable error message.
+ */
+function handleMailtrapError(
+  error: unknown,
+  contextLabel: string,
+  meta: { fromEmail: string; sandboxId?: number; fallbackMessage: string },
+): never {
+  const errObj =
+    error && typeof error === "object"
+      ? (error as {
+          message?: unknown;
+          errors?: unknown;
+          cause?: {
+            response?: { status?: number; data?: unknown };
+            config?: { url?: string };
+            message?: string;
+          };
+        })
+      : null;
+
+  const status = errObj?.cause?.response?.status;
+  const endpoint = errObj?.cause?.config?.url;
+  const responseData = errObj?.cause?.response?.data;
+
+  let message = meta.fallbackMessage;
+  if (typeof errObj?.message === "string" && errObj.message.trim()) {
+    message = errObj.message.trim();
+  }
+  if (Array.isArray(errObj?.errors) && errObj.errors.length > 0) {
+    message = errObj.errors.map(String).join(", ");
+  }
+
+  console.error("[Mailtrap API Error]", {
+    context: contextLabel,
+    status: status ?? null,
+    endpoint: endpoint ?? null,
+    sandboxId: meta.sandboxId ?? null,
+    fromEmail: meta.fromEmail,
+    responseData: responseData ?? null,
+    message,
+  });
+
+  if (status === 401 || /^unauthorized$/i.test(message)) {
+    if (meta.sandboxId) {
+      throw new Error(
+        `Mailtrap Sandbox 401 Unauthorized: check that MAILTRAP_API_TOKEN is valid for Sandbox inbox ${meta.sandboxId}.`,
+      );
+    }
+    throw new Error(
+      `Mailtrap Live 401 Unauthorized (${endpoint || "send.api.mailtrap.io"}): MAILTRAP_API_TOKEN was rejected or sender '${meta.fromEmail}' is not authorized. Verify your Live Sending API token & domain in Mailtrap, or set MAILTRAP_INBOX_ID for Sandbox testing.`,
+    );
+  }
+
+  throw new Error(message);
 }
 
 /**
@@ -31,7 +124,7 @@ function getMailtrapClient(): MailtrapClient {
 export function parseSenderAddress(businessName?: string | null): { name: string; email: string } {
   const fromEnv = process.env.EMAIL_FROM?.trim();
   const defaultName = businessName?.trim() || "IndieBill";
-  const defaultEmail = "hello@indiebill.in";
+  const defaultEmail = "hello@demomailtrap.co";
 
   if (!fromEnv) {
     return { name: defaultName, email: defaultEmail };
@@ -84,13 +177,13 @@ interface SendInvoiceEmailParams {
 export async function sendInvoiceEmail(
   params: SendInvoiceEmailParams,
 ): Promise<{ skipped: true } | { id?: string }> {
-  if (!isEmailConfigured()) {
+  const config = getMailtrapSendConfig(params.businessName);
+  if (!config) {
     // No email provider configured — skip gracefully in local development.
     return { skipped: true };
   }
 
-  const client = getMailtrapClient();
-  const from = parseSenderAddress(params.businessName);
+  const { client, from, sandboxId } = config;
 
   const dueDate = params.dueDate
     ? formatDate(
@@ -105,11 +198,29 @@ export async function sendInvoiceEmail(
     params.locale ?? "en-IN",
   );
 
+  const invoiceText = [
+    `Hi ${params.clientName},`,
+    "",
+    `You have a new invoice from ${params.businessName || "IndieBill"}.`,
+    `Invoice number: ${params.invoiceNumber}`,
+    `Amount due: ${formattedAmount}`,
+    dueDate ? `Due date: ${dueDate}` : null,
+    params.paymentLink ? `Pay online: ${params.paymentLink}` : null,
+    params.shareUrl ? `View online: ${params.shareUrl}` : null,
+    "",
+    "The official invoice PDF is attached to this email.",
+    "Thanks for your business!",
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
+
   try {
     const response = await client.send({
       from,
       to: [{ email: params.to, name: params.clientName }],
       subject: `Invoice ${params.invoiceNumber} from ${params.businessName || "IndieBill"}`,
+      text: invoiceText,
+      category: "Invoice",
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; color: #18181b; padding: 24px; line-height: 1.6;">
           <h2 style="margin-top: 0; font-size: 20px; font-weight: 700; color: #09090b;">Hi ${params.clientName},</h2>
@@ -160,17 +271,11 @@ export async function sendInvoiceEmail(
 
     return { id: response.message_ids?.[0] };
   } catch (error: unknown) {
-    console.error("[Mailtrap API Error]:", error);
-    let message = "Failed to send invoice email via Mailtrap API.";
-    if (error && typeof error === "object") {
-      if ("message" in error && typeof error.message === "string") {
-        message = error.message;
-      }
-      if ("errors" in error && Array.isArray((error as { errors?: string[] }).errors)) {
-        message = ((error as { errors: string[] }).errors).join(", ");
-      }
-    }
-    throw new Error(message);
+    handleMailtrapError(error, "send-invoice-email", {
+      fromEmail: from.email,
+      sandboxId,
+      fallbackMessage: "Failed to send invoice email via Mailtrap API.",
+    });
   }
 }
 
@@ -190,12 +295,12 @@ interface SendQuotationEmailParams {
 export async function sendQuotationEmail(
   params: SendQuotationEmailParams,
 ): Promise<{ skipped: true } | { id?: string }> {
-  if (!isEmailConfigured()) {
+  const config = getMailtrapSendConfig(params.businessName);
+  if (!config) {
     return { skipped: true };
   }
 
-  const client = getMailtrapClient();
-  const from = parseSenderAddress(params.businessName);
+  const { client, from, sandboxId } = config;
 
   const validUntil = params.validUntil
     ? formatDate(
@@ -210,11 +315,28 @@ export async function sendQuotationEmail(
     params.locale ?? "en-IN",
   );
 
+  const quotationText = [
+    `Hi ${params.clientName},`,
+    "",
+    `Please find our quotation from ${params.businessName || "IndieBill"} below.`,
+    `Quotation number: ${params.quotationNumber}`,
+    `Estimated total: ${formattedAmount}`,
+    validUntil ? `Valid until: ${validUntil}` : null,
+    params.shareUrl ? `View online: ${params.shareUrl}` : null,
+    "",
+    "The quotation PDF is attached to this email.",
+    "Let us know if you have any questions or would like to proceed!",
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
+
   try {
     const response = await client.send({
       from,
       to: [{ email: params.to, name: params.clientName }],
       subject: `Quotation ${params.quotationNumber} from ${params.businessName || "IndieBill"}`,
+      text: quotationText,
+      category: "Quotation",
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; color: #18181b; padding: 24px; line-height: 1.6;">
           <h2 style="margin-top: 0; font-size: 20px; font-weight: 700; color: #09090b;">Hi ${params.clientName},</h2>
@@ -255,17 +377,11 @@ export async function sendQuotationEmail(
 
     return { id: response.message_ids?.[0] };
   } catch (error: unknown) {
-    console.error("[Mailtrap API Error]:", error);
-    let message = "Failed to send quotation email via Mailtrap API.";
-    if (error && typeof error === "object") {
-      if ("message" in error && typeof error.message === "string") {
-        message = error.message;
-      }
-      if ("errors" in error && Array.isArray((error as { errors?: string[] }).errors)) {
-        message = ((error as { errors: string[] }).errors).join(", ");
-      }
-    }
-    throw new Error(message);
+    handleMailtrapError(error, "send-quotation-email", {
+      fromEmail: from.email,
+      sandboxId,
+      fallbackMessage: "Failed to send quotation email via Mailtrap API.",
+    });
   }
 }
 
@@ -290,12 +406,12 @@ export interface SendReminderEmailParams {
 export async function sendReminderEmail(
   params: SendReminderEmailParams,
 ): Promise<{ skipped: true } | { id?: string }> {
-  if (!isEmailConfigured()) {
+  const config = getMailtrapSendConfig(params.businessName);
+  if (!config) {
     return { skipped: true };
   }
 
-  const client = getMailtrapClient();
-  const from = parseSenderAddress(params.businessName);
+  const { client, from, sandboxId } = config;
 
   const dueDate = params.dueDate
     ? formatDate(
@@ -334,11 +450,27 @@ export async function sendReminderEmail(
     message = `We are following up regarding outstanding invoice <strong>${params.invoiceNumber}</strong> from <strong>${params.businessName}</strong>.`;
   }
 
+  const reminderText = [
+    `Hi ${params.clientName},`,
+    "",
+    `${title}: Invoice ${params.invoiceNumber} from ${params.businessName}.`,
+    `Remaining balance: ${formattedBalance}`,
+    dueDate ? `Due date: ${dueDate}` : null,
+    params.paymentLink ? `Pay outstanding balance: ${params.paymentLink}` : null,
+    params.shareUrl ? `View online: ${params.shareUrl}` : null,
+    "",
+    `Thank you,\n${params.businessName}`,
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
+
   try {
     const response = await client.send({
       from,
       to: [{ email: params.to, name: params.clientName }],
       subject,
+      text: reminderText,
+      category: "Payment Reminder",
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; color: #18181b; padding: 24px; line-height: 1.6;">
           <h2 style="margin-top: 0; font-size: 20px; font-weight: 700; color: #09090b;">${title}</h2>
@@ -390,16 +522,10 @@ export async function sendReminderEmail(
 
     return { id: response.message_ids?.[0] };
   } catch (error: unknown) {
-    console.error("[Mailtrap API Error]:", error);
-    let message = "Failed to send payment reminder via Mailtrap API.";
-    if (error && typeof error === "object") {
-      if ("message" in error && typeof error.message === "string") {
-        message = error.message;
-      }
-      if ("errors" in error && Array.isArray((error as { errors?: string[] }).errors)) {
-        message = ((error as { errors: string[] }).errors).join(", ");
-      }
-    }
-    throw new Error(message);
+    handleMailtrapError(error, "send-reminder-email", {
+      fromEmail: from.email,
+      sandboxId,
+      fallbackMessage: "Failed to send payment reminder via Mailtrap API.",
+    });
   }
 }

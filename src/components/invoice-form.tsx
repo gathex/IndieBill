@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { AiDraftPanel, type AiDraft } from "@/components/ai-draft-panel";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { Button } from "@/components/ui/button";
@@ -94,7 +96,9 @@ export function InvoiceFormClient({
   const initialIssueDate = invoice?.issueDate
     ? invoice.issueDate.slice(0, 10)
     : new Date().toISOString().slice(0, 10);
+  const [activeCurrency, setActiveCurrency] = useState(currency);
   const [clientId, setClientId] = useState(invoice?.clientId ?? clients[0]?.id ?? "");
+  const [missingClientName, setMissingClientName] = useState<string | null>(null);
   const [status, setStatus] = useState<InvoiceStatus>(() => {
     const initial = invoice?.status;
     return initial === "PARTIAL" || initial === "OVERDUE"
@@ -252,25 +256,103 @@ export function InvoiceFormClient({
     }
   }
 
+  function applyDraft(payload: AiDraft) {
+    setError(null);
+    if (payload.matchedClientId && clients.some((c) => c.id === payload.matchedClientId)) {
+      setClientId(payload.matchedClientId);
+      setMissingClientName(null);
+    } else if (payload.clientName) {
+      setClientId("");
+      setMissingClientName(payload.clientName);
+    } else {
+      setClientId("");
+      setMissingClientName(null);
+    }
+
+    if (payload.currency) {
+      setActiveCurrency(payload.currency);
+    }
+    if (payload.issueDate) {
+      setIssueDate(payload.issueDate);
+    }
+    if (payload.dueDate) {
+      setDueDate(payload.dueDate);
+      setDueDateTouched(true);
+    }
+    if (Array.isArray(payload.items) && payload.items.length > 0) {
+      setItems(
+        payload.items.map((item) => ({
+          description: item.description,
+          quantity: String(item.quantity),
+          rate: item.rate === null ? "" : String(item.rate),
+          unit: item.unit ?? "",
+          hsnSac: "",
+        })),
+      );
+      const firstTax = payload.items.find((i) => i.taxRate > 0)?.taxRate ?? 0;
+      setTaxRate(String(firstTax));
+      if (firstTax > 0 && (businessState || businessGstin)) {
+        setGstEnabled(true);
+      }
+    }
+    setDiscountPercent(String(payload.discountPercent ?? 0));
+    setNotes(payload.notes ?? "");
+  }
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="grid gap-6 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="clientId">Client</Label>
-          <select
-            id="clientId"
-            value={clientId}
-            onChange={(e) => setClientId(e.target.value)}
-            className="flex h-9 w-full rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
-          >
-            {clients.length === 0 ? <option value="">No clients yet</option> : null}
-            {clients.map((client) => (
-              <option key={client.id} value={client.id}>
-                {client.company ? `${client.company} — ${client.name}` : client.name}
-              </option>
-            ))}
-          </select>
-        </div>
+    <div className="space-y-6">
+      {!isEdit ? (
+        <AiDraftPanel kind="invoice" onDraft={applyDraft}>
+            {activeCurrency !== currency ? (
+              <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300">
+                <span>
+                  Preview currency:{" "}
+                  <strong className="text-[#10B981]">{activeCurrency}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveCurrency(currency)}
+                  className="text-zinc-400 hover:text-zinc-100 underline underline-offset-2 cursor-pointer"
+                >
+                  Reset to {currency}
+                </button>
+              </div>
+            ) : null}
+        </AiDraftPanel>
+      ) : null}
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="grid gap-6 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="clientId">Client</Label>
+            <select
+              id="clientId"
+              value={clientId}
+              onChange={(e) => {
+                setClientId(e.target.value);
+                setMissingClientName(null);
+              }}
+              className="flex h-9 w-full rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+            >
+              <option value="">{clients.length ? "Select a client" : "No clients yet"}</option>
+              {clients.map((client) => (
+                <option key={client.id} value={client.id}>
+                  {client.company ? `${client.company} — ${client.name}` : client.name}
+                </option>
+              ))}
+            </select>
+            {missingClientName ? (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                Client &apos;{missingClientName}&apos; not found — select a client or{" "}
+                <Link
+                  href="/clients/new?next=/invoices/new"
+                  className="font-medium underline underline-offset-2 hover:text-amber-500"
+                >
+                  create one
+                </Link>
+              </p>
+            ) : null}
+          </div>
         <div className="space-y-2">
           <Label htmlFor="status">Status</Label>
           <select
@@ -391,7 +473,7 @@ export function InvoiceFormClient({
           <Label className="text-base font-medium">Line items</Label>
           <CatalogPicker
             items={catalogItems}
-            currency={currency}
+            currency={activeCurrency}
             locale={locale}
             onSelect={addFromCatalog}
             buttonLabel="+ Add from catalog"
@@ -408,7 +490,7 @@ export function InvoiceFormClient({
                 <div className="flex flex-wrap items-center gap-2">
                   <CatalogPicker
                     items={catalogItems}
-                    currency={currency}
+                    currency={activeCurrency}
                     locale={locale}
                     onSelect={(cat) => applyCatalogItem(index, cat)}
                     buttonLabel="Select from catalog"
@@ -474,6 +556,7 @@ export function InvoiceFormClient({
                     min="0"
                     step="any"
                     placeholder="Rate"
+                    required={Boolean(item.description.trim())}
                     value={item.rate}
                     onChange={(e) => updateItem(index, { rate: e.target.value })}
                     className="w-full"
@@ -507,37 +590,37 @@ export function InvoiceFormClient({
         <CardContent className="pt-6 space-y-1">
           <div className="flex justify-between text-sm">
             <span>Subtotal</span>
-            <span>{formatCurrency(totals.subtotal, currency, locale)}</span>
+            <span>{formatCurrency(totals.subtotal, activeCurrency, locale)}</span>
           </div>
           <div className="flex justify-between text-sm">
             <span>Discount ({discountPercent || 0}%)</span>
-            <span>-{formatCurrency(totals.discount, currency, locale)}</span>
+            <span>-{formatCurrency(totals.discount, activeCurrency, locale)}</span>
           </div>
           {gstEnabled && totals.taxType === "INTRA_STATE" ? (
             <>
               <div className="flex justify-between text-sm">
                 <span>CGST ({(totals.taxRate) / 2}%)</span>
-                <span>{formatCurrency(totals.cgstAmount, currency, locale)}</span>
+                <span>{formatCurrency(totals.cgstAmount, activeCurrency, locale)}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span>SGST ({(totals.taxRate) / 2}%)</span>
-                <span>{formatCurrency(totals.sgstAmount, currency, locale)}</span>
+                <span>{formatCurrency(totals.sgstAmount, activeCurrency, locale)}</span>
               </div>
             </>
           ) : gstEnabled && totals.taxType === "INTER_STATE" ? (
             <div className="flex justify-between text-sm">
               <span>IGST ({totals.taxRate}%)</span>
-              <span>{formatCurrency(totals.igstAmount, currency, locale)}</span>
+              <span>{formatCurrency(totals.igstAmount, activeCurrency, locale)}</span>
             </div>
           ) : (
             <div className="flex justify-between text-sm">
               <span>Tax ({parseFloat(taxRate) || 0}%)</span>
-              <span>{formatCurrency(totals.tax, currency, locale)}</span>
+              <span>{formatCurrency(totals.tax, activeCurrency, locale)}</span>
             </div>
           )}
           <div className="flex justify-between text-base font-semibold pt-2 border-t">
-            <span>Total</span>
-            <span>{formatCurrency(totals.total, currency, locale)}</span>
+            <span>Total ({activeCurrency})</span>
+            <span>{formatCurrency(totals.total, activeCurrency, locale)}</span>
           </div>
         </CardContent>
       </Card>
@@ -553,5 +636,6 @@ export function InvoiceFormClient({
         </Button>
       </div>
     </form>
+    </div>
   );
 }

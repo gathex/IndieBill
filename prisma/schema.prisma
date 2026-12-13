@@ -38,6 +38,8 @@ model User {
   remindOnDueDate  Boolean  @default(true)
   remindAfterDays  String   @default("3,7,14")
   plan             String   @default("FREE")
+  role             String   @default("USER")
+  isAdmin          Boolean  @default(false)
   isSuspended      Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

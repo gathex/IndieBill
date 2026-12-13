@@ -53,6 +53,14 @@ export function getCurrencySymbol(currency = "INR", locale?: string): string {
   return CURRENCY_SYMBOL_FALLBACKS[resolvedCurrency] ?? resolvedCurrency;
 }
 
+export function parseCalendarDate(value: string): Date {
+  const datePart = value.trim().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+    return new Date(`${datePart}T00:00:00.000Z`);
+  }
+  return new Date(value);
+}
+
 export function formatDate(
   date: Date | string | null | undefined,
   options?: Intl.DateTimeFormatOptions,
@@ -61,10 +69,16 @@ export function formatDate(
   if (!date) return "—";
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return "—";
+  const isUtcMidnight =
+    d.getUTCHours() === 0 &&
+    d.getUTCMinutes() === 0 &&
+    d.getUTCSeconds() === 0 &&
+    d.getUTCMilliseconds() === 0;
   return d.toLocaleDateString(normalizeLocale(locale), {
     year: "numeric",
     month: "short",
     day: "numeric",
+    ...(isUtcMidnight ? { timeZone: "UTC" } : {}),
     ...options,
   });
 }

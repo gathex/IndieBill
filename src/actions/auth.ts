@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/db";
 import { hash } from "bcryptjs";
 import { signIn, signOut } from "@/auth";
+import { isAdminEmail } from "@/lib/admin-access";
 
 export async function registerUser(input: {
   name: string;
@@ -16,11 +17,14 @@ export async function registerUser(input: {
   }
 
   const hashedPassword = await hash(input.password, 10);
+  const adminMatch = isAdminEmail(email);
   await prisma.user.create({
     data: {
       name: input.name.trim() || null,
       email,
       passwordHash: hashedPassword,
+      role: adminMatch ? "ADMIN" : "USER",
+      isAdmin: adminMatch,
     },
   });
 
