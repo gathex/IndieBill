@@ -16,25 +16,25 @@ export default async function CatalogPage() {
       getUserSettings(userId),
     ]);
 
-  const serializedItems = items.map((item) => ({
-    id: item.id,
-    name: item.name,
-    description: item.description,
-    rate: item.rate,
-    unit: item.unit,
-    hsnSac: item.hsnSac,
-    defaultTaxRate: item.defaultTaxRate,
-    isActive: item.isActive,
-    createdAt: item.createdAt.toISOString(),
-    updatedAt: item.updatedAt.toISOString(),
-  }));
+    const serializedItems = items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      description: item.description,
+      rate: item.rate,
+      unit: item.unit,
+      hsnSac: item.hsnSac,
+      defaultTaxRate: item.defaultTaxRate,
+      isActive: item.isActive,
+      createdAt: item.createdAt.toISOString(),
+      updatedAt: item.updatedAt.toISOString(),
+    }));
 
-  return (
-    <CatalogManager
-      initialItems={serializedItems}
-      currency={settings.currency}
-      locale={settings.locale}
-    />
-  );
+    return (
+      <CatalogManager
+        initialItems={serializedItems}
+        currency={settings.currency}
+        locale={settings.locale}
+      />
+    );
   });
 }
