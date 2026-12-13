@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "shiplight": {
+      "source": "skills.shiplight.ai",
+      "sourceUrl": "https://skills.shiplight.ai",
+      "sourceType": "well-known",
+      "computedHash": "edc287cd6667adfe605d33dc37f32c2d40041b91419e95c684bda4ccf103c50c",
+      "wellKnownDigest": "sha256:a39ea172ccaa5b2d99c94f945b27eb827b8cb7840c8fbf11b5bd63996856f655"
+    }
+  }
+}
