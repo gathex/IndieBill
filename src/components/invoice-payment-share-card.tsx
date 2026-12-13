@@ -143,6 +143,8 @@ export function InvoicePaymentShareCard({
                 invoiceId={invoiceId}
                 initialUrl={razorpayPaymentLinkUrl}
                 balanceDue={balance}
+                currency={currency}
+                locale={locale}
               />
             </div>
           </div>
