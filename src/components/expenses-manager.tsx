@@ -12,7 +12,7 @@ import { ModalPortal } from "@/components/ui/modal-portal";
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_PAYMENT_METHODS,
-} from "@/lib/expenses";
+} from "@/lib/expenses-shared";
 import {
   createExpenseAction,
   updateExpenseAction,

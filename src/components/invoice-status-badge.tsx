@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
-import type { InvoiceStatus } from "@/lib/invoices";
+import type { InvoiceStatus } from "@/lib/invoices-shared";
 
 export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
   const variant: BadgeVariant =

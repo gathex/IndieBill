@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getUserSettings } from "@/lib/users";
 import { getUserExpenses } from "@/lib/expenses";
 import { ExpensesManager } from "@/components/expenses-manager";
@@ -13,10 +14,11 @@ export default async function ExpensesPage() {
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const [expensesData, settings] = await Promise.all([
-    getUserExpenses(userId),
-    getUserSettings(userId),
-  ]);
+  return withAppDbFallback("ExpensesPage", async () => {
+    const [expensesData, settings] = await Promise.all([
+      getUserExpenses(userId),
+      getUserSettings(userId),
+    ]);
 
   const serializedExpenses = expensesData.expenses.map((exp) => ({
     id: exp.id,
@@ -39,4 +41,5 @@ export default async function ExpensesPage() {
       locale={settings.locale}
     />
   );
+  });
 }

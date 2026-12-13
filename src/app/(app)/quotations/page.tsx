@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getUserQuotations, effectiveQuotationStatus } from "@/lib/quotations";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { getUserSettings } from "@/lib/users";
@@ -45,10 +46,11 @@ export default async function QuotationsPage({
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const [quotations, settings] = await Promise.all([
-    getUserQuotations(userId),
-    getUserSettings(userId),
-  ]);
+  return withAppDbFallback("QuotationsPage", async () => {
+    const [quotations, settings] = await Promise.all([
+      getUserQuotations(userId),
+      getUserSettings(userId),
+    ]);
   const money = (amount: number) =>
     formatCurrency(amount, settings.currency, settings.locale);
 
@@ -212,4 +214,5 @@ export default async function QuotationsPage({
       </Card>
     </div>
   );
+  });
 }

@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getInvoiceById, effectiveStatus, computeInvoiceTotals } from "@/lib/invoices";
 import {
   getInvoiceBalance,
@@ -44,11 +45,12 @@ export default async function InvoiceDetailPage({
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const [invoice, settings, reminderLogs] = await Promise.all([
-    getInvoiceById(id, userId),
-    getUserSettings(userId),
-    getInvoiceReminderLogs(id, userId),
-  ]);
+  return withAppDbFallback("InvoiceDetailPage", async () => {
+    const [invoice, settings, reminderLogs] = await Promise.all([
+      getInvoiceById(id, userId),
+      getUserSettings(userId),
+      getInvoiceReminderLogs(id, userId),
+    ]);
   if (!invoice) notFound();
 
   const money = (amount: number) =>
@@ -481,4 +483,5 @@ export default async function InvoiceDetailPage({
       </div>
     </div>
   );
+  });
 }

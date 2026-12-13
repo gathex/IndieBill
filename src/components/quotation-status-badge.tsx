@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
-import type { QuotationStatus } from "@/lib/quotations";
+import type { QuotationStatus } from "@/lib/quotations-shared";
 
 export function QuotationStatusBadge({ status }: { status: QuotationStatus }) {
   const variant: BadgeVariant =

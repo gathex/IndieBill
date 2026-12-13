@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getUserClients } from "@/lib/clients";
 import { getUserSettings } from "@/lib/users";
 import { getUserCatalogItems } from "@/lib/catalog";
@@ -10,11 +11,12 @@ export default async function NewInvoicePage() {
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const [clients, settings, catalogItems] = await Promise.all([
-    getUserClients(userId),
-    getUserSettings(userId),
-    getUserCatalogItems(userId, { activeOnly: true }),
-  ]);
+  return withAppDbFallback("NewInvoicePage", async () => {
+    const [clients, settings, catalogItems] = await Promise.all([
+      getUserClients(userId),
+      getUserSettings(userId),
+      getUserCatalogItems(userId, { activeOnly: true }),
+    ]);
   if (clients.length === 0) redirect("/clients/new?next=/invoices/new");
 
   const serializedCatalogItems = catalogItems.map((item) => ({
@@ -46,4 +48,5 @@ export default async function NewInvoicePage() {
       />
     </div>
   );
+  });
 }

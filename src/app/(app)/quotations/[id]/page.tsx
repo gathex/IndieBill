@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import {
   getQuotationById,
   effectiveQuotationStatus,
@@ -39,10 +40,11 @@ export default async function QuotationDetailPage({
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const [quotation, settings] = await Promise.all([
-    getQuotationById(id, userId),
-    getUserSettings(userId),
-  ]);
+  return withAppDbFallback("QuotationDetailPage", async () => {
+    const [quotation, settings] = await Promise.all([
+      getQuotationById(id, userId),
+      getUserSettings(userId),
+    ]);
   if (!quotation) notFound();
   const shareUrl = await getQuotationShareUrl(quotation.id);
   const money = (amount: number) =>
@@ -396,4 +398,5 @@ export default async function QuotationDetailPage({
       </div>
     </div>
   );
+  });
 }

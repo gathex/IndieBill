@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { deletePayment } from "@/actions/payments";
 import {
   PAYMENT_METHOD_LABELS,
@@ -25,10 +26,11 @@ export default async function PaymentsPage({
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const [payments, settings] = await Promise.all([
-    getUserPayments(userId),
-    getUserSettings(userId),
-  ]);
+  return withAppDbFallback("PaymentsPage", async () => {
+    const [payments, settings] = await Promise.all([
+      getUserPayments(userId),
+      getUserSettings(userId),
+    ]);
   const money = (amount: number) =>
     formatCurrency(amount, settings.currency, settings.locale);
   const totalReceived = payments.reduce((sum, payment) => sum + payment.amount, 0);
@@ -125,4 +127,5 @@ export default async function PaymentsPage({
       </Card>
     </div>
   );
+  });
 }

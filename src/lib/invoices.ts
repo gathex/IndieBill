@@ -1,13 +1,6 @@
 import { prisma } from "./db";
-
-export const INVOICE_STATUSES = [
-  "DRAFT",
-  "SENT",
-  "PARTIAL",
-  "PAID",
-  "OVERDUE",
-] as const;
-export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+import type { InvoiceStatus } from "./invoices-shared";
+export { INVOICE_STATUSES, type InvoiceStatus } from "./invoices-shared";
 
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;

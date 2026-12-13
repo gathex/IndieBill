@@ -1,5 +1,5 @@
 import { recordPayment } from "@/actions/payments";
-import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/payments";
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/payments-shared";
 import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

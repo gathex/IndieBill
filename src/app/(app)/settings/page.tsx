@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
+import { withAppDbFallback } from "@/lib/app-page";
 import {
   buildLocale,
   getCountryOptions,
@@ -15,7 +16,8 @@ export default async function SettingsPage() {
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const user = await prisma.user.findUnique({
+  return withAppDbFallback("SettingsPage", async () => {
+    const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       name: true,
@@ -87,4 +89,5 @@ export default async function SettingsPage() {
       />
     </div>
   );
+  });
 }

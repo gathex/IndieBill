@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import {
   computeQuotationTotals,
   effectiveQuotationStatus,
@@ -27,7 +28,8 @@ export default async function QuotationPreviewPage({
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const quotation = await getQuotationById(id, userId);
+  return withAppDbFallback("QuotationPreviewPage", async () => {
+    const quotation = await getQuotationById(id, userId);
   if (!quotation) notFound();
 
   const settings = await getUserSettings(userId);
@@ -137,4 +139,5 @@ export default async function QuotationPreviewPage({
       </div>
     </div>
   );
+  });
 }

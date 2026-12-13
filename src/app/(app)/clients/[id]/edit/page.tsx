@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
+import { withAppDbFallback } from "@/lib/app-page";
 import { ClientFormClient } from "@/components/client-form";
 
 export default async function EditClientPage({ params }: { params: Promise<{ id: string }> }) {
@@ -10,7 +11,8 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
   if (!userId) {
     redirect("/login");
   }
-  const client = await prisma.client.findFirst({ where: { id, userId } });
+  return withAppDbFallback("EditClientPage", async () => {
+    const client = await prisma.client.findFirst({ where: { id, userId } });
   if (!client) {
     notFound();
   }
@@ -31,4 +33,5 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
       />
     </div>
   );
+  });
 }

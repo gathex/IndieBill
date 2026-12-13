@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
+import { withAppDbFallback } from "@/lib/app-page";
 import { formatCurrency } from "@/lib/utils";
 import { getUserSettings } from "@/lib/users";
 import { Button } from "@/components/ui/button";
@@ -20,14 +21,15 @@ export default async function ClientsPage({
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const [clients, settings] = await Promise.all([
-    prisma.client.findMany({
-      where: { userId },
-      include: { invoices: { select: { total: true, status: true, dueDate: true } } },
-      orderBy: { name: "asc" },
-    }),
-    getUserSettings(userId),
-  ]);
+  return withAppDbFallback("ClientsPage", async () => {
+    const [clients, settings] = await Promise.all([
+      prisma.client.findMany({
+        where: { userId },
+        include: { invoices: { select: { total: true, status: true, dueDate: true } } },
+        orderBy: { name: "asc" },
+      }),
+      getUserSettings(userId),
+    ]);
   const money = (amount: number) =>
     formatCurrency(amount, settings.currency, settings.locale);
 
@@ -121,4 +123,5 @@ export default async function ClientsPage({
       </Card>
     </div>
   );
+  });
 }

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getUserInvoices, effectiveStatus } from "@/lib/invoices";
 import { getInvoiceBalance } from "@/lib/payments";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -45,10 +46,11 @@ export default async function InvoicesPage({
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const [invoices, settings] = await Promise.all([
-    getUserInvoices(userId),
-    getUserSettings(userId),
-  ]);
+  return withAppDbFallback("InvoicesPage", async () => {
+    const [invoices, settings] = await Promise.all([
+      getUserInvoices(userId),
+      getUserSettings(userId),
+    ]);
   const money = (amount: number) =>
     formatCurrency(amount, settings.currency, settings.locale);
 
@@ -205,4 +207,5 @@ export default async function InvoicesPage({
       </Card>
     </div>
   );
+  });
 }

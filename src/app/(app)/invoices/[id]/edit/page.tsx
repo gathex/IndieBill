@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getInvoiceById } from "@/lib/invoices";
 import { getUserClients } from "@/lib/clients";
 import { getUserSettings } from "@/lib/users";
@@ -18,7 +19,8 @@ export default async function InvoiceEditPage({
     redirect("/login");
   }
 
-  const invoice = await getInvoiceById(id, userId);
+  return withAppDbFallback("InvoiceEditPage", async () => {
+    const invoice = await getInvoiceById(id, userId);
   if (!invoice) {
     notFound();
   }
@@ -75,4 +77,5 @@ export default async function InvoiceEditPage({
       />
     </div>
   );
+  });
 }

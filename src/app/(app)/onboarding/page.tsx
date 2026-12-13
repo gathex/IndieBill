@@ -1,4 +1,5 @@
 import { requireUserId } from "@/lib/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getUserSettings } from "@/lib/users";
 import { getCurrencyOptions } from "@/lib/locale-data";
 import { OnboardingWizard } from "@/components/onboarding-wizard";
@@ -8,9 +9,10 @@ export const metadata = {
 };
 
 export default async function OnboardingPage() {
-  const userId = await requireUserId();
-  const settings = await getUserSettings(userId);
-  const currencies = getCurrencyOptions("en-IN");
+  return withAppDbFallback("OnboardingPage", async () => {
+    const userId = await requireUserId();
+    const settings = await getUserSettings(userId);
+    const currencies = getCurrencyOptions("en-IN");
 
   return (
     <OnboardingWizard
@@ -32,4 +34,5 @@ export default async function OnboardingPage() {
       currencies={currencies}
     />
   );
+  });
 }

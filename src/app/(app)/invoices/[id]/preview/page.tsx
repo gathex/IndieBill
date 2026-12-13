@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import {
   computeInvoiceTotals,
   effectiveStatus,
@@ -29,7 +30,8 @@ export default async function InvoicePreviewPage({
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const invoice = await getInvoiceById(id, userId);
+  return withAppDbFallback("InvoicePreviewPage", async () => {
+    const invoice = await getInvoiceById(id, userId);
   if (!invoice) notFound();
 
   const settings = await getUserSettings(userId);
@@ -175,4 +177,5 @@ export default async function InvoicePreviewPage({
       </div>
     </div>
   );
+  });
 }

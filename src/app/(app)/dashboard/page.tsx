@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getUserInvoices, effectiveStatus } from "@/lib/invoices";
 import { getInvoiceBalance } from "@/lib/payments";
 import { getUserQuotations, effectiveQuotationStatus } from "@/lib/quotations";
@@ -17,12 +18,13 @@ export default async function DashboardPage() {
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const [invoices, quotations, settings, financials] = await Promise.all([
-    getUserInvoices(userId),
-    getUserQuotations(userId),
-    getUserSettings(userId),
-    getUserFinancialReport(userId, 6),
-  ]);
+  return withAppDbFallback("DashboardPage", async () => {
+    const [invoices, quotations, settings, financials] = await Promise.all([
+      getUserInvoices(userId),
+      getUserQuotations(userId),
+      getUserSettings(userId),
+      getUserFinancialReport(userId, 6),
+    ]);
 
   if (!settings.onboardingCompleted && !settings.hasBusinessName) {
     redirect("/onboarding");
@@ -450,4 +452,5 @@ export default async function DashboardPage() {
       </Card>
     </div>
   );
+  });
 }

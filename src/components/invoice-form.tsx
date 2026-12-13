@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createInvoice, updateInvoice } from "@/actions/invoices";
-import { type InvoiceStatus } from "@/lib/invoices";
+import { type InvoiceStatus } from "@/lib/invoices-shared";
 import { computeGstTotals, getStateDisplayName } from "@/lib/gst";
 import { formatCurrency } from "@/lib/utils";
 import { CatalogPicker } from "@/components/catalog-picker";

@@ -1,29 +1,12 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { round2 } from "@/lib/invoices";
-
-export const EXPENSE_CATEGORIES = [
-  "Software",
-  "Hardware",
-  "Travel",
-  "Office",
-  "Marketing",
-  "Subcontractor",
-  "Utilities",
-  "Other",
-] as const;
-
-export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
-
-export const EXPENSE_PAYMENT_METHODS = [
-  "Card",
-  "Bank Transfer",
-  "UPI",
-  "Cash",
-  "Other",
-] as const;
-
-export type ExpensePaymentMethod = (typeof EXPENSE_PAYMENT_METHODS)[number];
+export {
+  EXPENSE_CATEGORIES,
+  EXPENSE_PAYMENT_METHODS,
+  type ExpenseCategory,
+  type ExpensePaymentMethod,
+} from "@/lib/expenses-shared";
 
 export const expenseSchema = z.object({
   title: z.string().trim().min(1, "Title is required.").max(160),

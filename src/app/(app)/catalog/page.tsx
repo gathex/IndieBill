@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getUserSettings } from "@/lib/users";
 import { getUserCatalogItems } from "@/lib/catalog";
 import { CatalogManager } from "@/components/catalog-manager";
@@ -9,10 +10,11 @@ export default async function CatalogPage() {
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const [items, settings] = await Promise.all([
-    getUserCatalogItems(userId),
-    getUserSettings(userId),
-  ]);
+  return withAppDbFallback("CatalogPage", async () => {
+    const [items, settings] = await Promise.all([
+      getUserCatalogItems(userId),
+      getUserSettings(userId),
+    ]);
 
   const serializedItems = items.map((item) => ({
     id: item.id,
@@ -34,4 +36,5 @@ export default async function CatalogPage() {
       locale={settings.locale}
     />
   );
+  });
 }

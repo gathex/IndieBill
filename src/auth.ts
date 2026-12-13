@@ -3,7 +3,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import type { Provider } from "@auth/core/providers";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
-import { prisma } from "@/lib/db";
+import { formatDbError, prisma } from "@/lib/db";
 import bcrypt from "bcryptjs";
 import { isAdminEmail, isAdminUser, syncUserAdminAccess } from "@/lib/admin-access";
 
@@ -88,16 +88,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             (!token.isAdmin || token.role !== "ADMIN"));
 
         if (shouldLookupDb) {
-          const dbUser = await prisma.user.findUnique({
-            where: { id: token.sub },
-            select: { id: true, email: true, role: true, isAdmin: true },
-          });
+          try {
+            const dbUser = await prisma.user.findUnique({
+              where: { id: token.sub },
+              select: { id: true, email: true, role: true, isAdmin: true },
+            });
 
-          if (dbUser) {
-            const synced = await syncUserAdminAccess(dbUser);
-            token.email = dbUser.email;
-            token.role = synced.role;
-            token.isAdmin = synced.isAdmin;
+            if (dbUser) {
+              const synced = await syncUserAdminAccess(dbUser);
+              token.email = dbUser.email;
+              token.role = synced.role;
+              token.isAdmin = synced.isAdmin;
+            }
+          } catch (error) {
+            console.error("[auth] Failed to sync user role in jwt callback:", formatDbError(error));
           }
         }
       }

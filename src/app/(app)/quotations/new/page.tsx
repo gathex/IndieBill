@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getUserClients } from "@/lib/clients";
 import { getUserSettings } from "@/lib/users";
 import { getUserCatalogItems } from "@/lib/catalog";
@@ -15,11 +16,12 @@ export default async function NewQuotationPage({
   if (!userId) redirect("/login");
 
   const { clientId } = await searchParams;
-  const [clients, settings, catalogItems] = await Promise.all([
-    getUserClients(userId),
-    getUserSettings(userId),
-    getUserCatalogItems(userId, { activeOnly: true }),
-  ]);
+  return withAppDbFallback("NewQuotationPage", async () => {
+    const [clients, settings, catalogItems] = await Promise.all([
+      getUserClients(userId),
+      getUserSettings(userId),
+      getUserCatalogItems(userId, { activeOnly: true }),
+    ]);
   if (clients.length === 0) redirect("/clients/new?next=/quotations/new");
   const defaultClientId = clients.some((client) => client.id === clientId) ? clientId : undefined;
 
@@ -53,4 +55,5 @@ export default async function NewQuotationPage({
       />
     </div>
   );
+  });
 }

@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getQuotationById } from "@/lib/quotations";
 import { getUserClients } from "@/lib/clients";
 import { getUserSettings } from "@/lib/users";
@@ -21,7 +22,8 @@ export default async function QuotationEditPage({
     redirect("/login");
   }
 
-  const quotation = await getQuotationById(id, userId);
+  return withAppDbFallback("QuotationEditPage", async () => {
+    const quotation = await getQuotationById(id, userId);
   if (!quotation) {
     notFound();
   }
@@ -78,4 +80,5 @@ export default async function QuotationEditPage({
       />
     </div>
   );
+  });
 }

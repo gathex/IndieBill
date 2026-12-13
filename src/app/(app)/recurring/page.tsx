@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { withAppDbFallback } from "@/lib/app-page";
 import { getUserSettings } from "@/lib/users";
 import { getUserRecurringInvoices } from "@/lib/recurring";
 import { getUserClients } from "@/lib/clients";
@@ -19,12 +20,13 @@ export default async function RecurringPage() {
   const userId = session?.user?.id;
   if (!userId) redirect("/login");
 
-  const [recurringData, clients, settings, catalogItems] = await Promise.all([
-    getUserRecurringInvoices(userId),
-    getUserClients(userId),
-    getUserSettings(userId),
-    getUserCatalogItems(userId),
-  ]);
+  return withAppDbFallback("RecurringPage", async () => {
+    const [recurringData, clients, settings, catalogItems] = await Promise.all([
+      getUserRecurringInvoices(userId),
+      getUserClients(userId),
+      getUserSettings(userId),
+      getUserCatalogItems(userId),
+    ]);
 
   const serializedSchedules: SerializedRecurringInvoice[] = recurringData.map(
     (schedule) => ({
@@ -107,4 +109,5 @@ export default async function RecurringPage() {
       businessGstin={settings.gstin}
     />
   );
+  });
 }
